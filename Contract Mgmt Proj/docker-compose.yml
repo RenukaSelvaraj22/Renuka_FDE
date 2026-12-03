@@ -1,0 +1,38 @@
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: clm
+      POSTGRES_PASSWORD: clm
+      POSTGRES_DB: clm
+    ports: ["5433:5432"]   # host 5433 to avoid clashing with a locally installed PostgreSQL
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U clm -d clm"]
+      interval: 3s
+      retries: 20
+
+  api:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql+psycopg://clm:clm@db:5432/clm
+      DOCUMENT_STORE_PATH: /data/document_store
+      CORS_ORIGINS: '["http://localhost:5173"]'
+    ports: ["8000:8000"]
+    volumes: [docstore:/data/document_store]
+    depends_on:
+      db: { condition: service_healthy }
+
+  web:
+    image: node:22-alpine
+    working_dir: /web
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    environment:
+      VITE_API_PROXY: http://api:8000
+    ports: ["5173:5173"]
+    volumes: [./frontend:/web, /web/node_modules]
+    depends_on: [api]
+
+volumes:
+  pgdata:
+  docstore:
